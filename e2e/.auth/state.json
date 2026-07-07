@@ -1,0 +1,35 @@
+{
+  "cookies": [
+    {
+      "name": "csrf_token",
+      "value": "373998c7b2d30c4ddfe2fb51706a22f1b40ca1f061aae882b5c909fde7ed5d8f",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1782326444.909421,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Strict"
+    },
+    {
+      "name": "sm_token",
+      "value": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vYWNjb3VudC1tYW5hZ2VyLXRlc3Q6MzAwMSIsInN1YiI6ImFsaWNlIiwiYXVkIjpbInNlcnZpY2UtbWFuYWdlciJdLCJleHAiOjE3ODIyNDM2NDUsImlhdCI6MTc4MjI0MDA0NX0.QKTu4Rcq2hJxaVu6G5zsDixr6uYvEcuSJEItmysM5vCAVVFdveHXe-E4UjKG9ogu-mrwDF5bP7EFo6mtc7t8Ol8qTM54E1Rlc33Ami2KjnOiExTH2WWKKhaPjLB6anl3-sWMeHK_ZSPOBEaj5uwOwdonolpRFL-a3tnD1W7-Ju6q1ujwSEug_BrIq1bhInaenzA5ck2I68GLZOsAl1sblpf0iWngc5IHnRlAcKa_S-NcEIEB-6IOXLYQnm6G-xOBR7DMl7U8ijRuFKWvtCDgLXIJTqoTn3mnemZFarklvTkx59RTdVw7trh29SHqvthaah5Tjs8ou4R3FBI6tuk-Eg",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1782243645.293584,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Strict"
+    },
+    {
+      "name": "sm_refresh",
+      "value": "f3358fdb89da5856c211ac398538a027adcc708240bffd06a9c3a50ad31f0817",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1784832045.293628,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Strict"
+    }
+  ],
+  "origins": []
+}

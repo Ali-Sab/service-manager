@@ -1,8 +1,10 @@
 # service-manager
 
-Pi console — shows Docker container status and host memory metrics. Deployed as part of the homelab infra stack and accessible at `/services/` on the Pi's Tailscale hostname.
+Pi console — shows Docker container status and a detailed host memory breakdown (apps, buffers, page cache, slab, swap). Deployed as part of the homelab infra stack and accessible at `/services/` on the Pi's Tailscale hostname.
 
 Built with a Go backend (stdlib + golang-jwt) and a React/Vite frontend. Auth is handled by account-manager via OAuth 2.0 PKCE — service-manager holds only the RSA public key and verifies tokens locally.
+
+The dashboard auto-refreshes every 10 s and shows a "Updated Xs ago" timestamp. Running and stopped containers are displayed in separate sections. Running containers can be sorted by name, CPU, or memory.
 
 ---
 
@@ -15,6 +17,7 @@ service-manager/
     auth/
       pkce.go                  — PKCE code_verifier and code_challenge generation
       jwt.go                   — RS256 JWT parsing and verification
+      jwks.go                  — JWKSKeyProvider: fetches RSA public key at startup (with retry), refreshes hourly in background
       middleware.go            — HTTP middleware: verifies sm_token cookie, returns 401 JSON
     docker/
       types.go                 — Docker API response types (ContainerSummary, ContainerStats)
@@ -28,14 +31,14 @@ service-manager/
   client/                      — React + Vite SPA
     src/
       api.ts                   — fetch wrapper; auto-redirects to /oauth/start on 401
-      App.tsx                  — polling dashboard (refreshes every 10 s)
+      App.tsx                  — polling dashboard (refreshes every 10 s); running/stopped grouping; sort by name, CPU, memory
       components/
         ContainerCard.tsx
         SystemMemory.tsx
   e2e/                         — Playwright end-to-end tests
     tests/
-      auth.spec.ts             — unauthenticated flows (7 tests)
-      dashboard.spec.ts        — authenticated dashboard (7 tests)
+      auth.spec.ts             — unauthenticated flows (8 tests)
+      dashboard.spec.ts        — authenticated dashboard (7 tests) + 1 unauthenticated redirect test
   Dockerfile                   — Go multi-stage, GOARCH=arm64, scratch runtime
 ```
 
@@ -47,6 +50,7 @@ service-manager/
 |---|---|---|
 | `PORT` | No | Listen port (default: `8082`) |
 | `ACCOUNT_MANAGER_URL` | Yes | Base URL of account-manager, e.g. `http://account-manager:3001`. The RSA public key is fetched automatically from `ACCOUNT_MANAGER_URL/.well-known/jwks.json` at startup — no key file needed. |
+| `OAUTH_AUTHORIZE_URL` | Yes | Full authorize URL of account-manager, e.g. `http://account-manager:3001/authorize` |
 | `OAUTH_CLIENT_ID` | Yes | Client ID from `npm run setup` in account-manager |
 | `OAUTH_CLIENT_SECRET` | Yes | Client secret from `npm run setup` in account-manager |
 | `OAUTH_REDIRECT_URI` | Yes | Full callback URL registered with account-manager, e.g. `https://yourpi.ts.net/services/oauth/callback` |
@@ -94,7 +98,7 @@ go test ./...
 ```
 
 Covers:
-- `internal/auth` — PKCE generation, JWT verification, middleware (5 subtests with valid/expired/malformed/wrong-key tokens)
+- `internal/auth` — PKCE generation, JWT verification, JWKS key loading, middleware (5 subtests with valid/expired/malformed/wrong-key tokens)
 - `internal/docker` — JSON unmarshalling, Docker HTTP client over a fake unix socket
 - `internal/system` — /proc/meminfo parsing, edge cases (missing fields, empty input)
 - `internal/api` — all handlers via `httptest`, with stub Docker client and stub metrics reader
@@ -125,7 +129,8 @@ All API routes require the `sm_token` httpOnly cookie (RS256 JWT issued by accou
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/containers` | List all containers with state and memory usage |
+| `GET` | `/health` | Health check — always returns 200 (no auth required) |
+| `GET` | `/api/containers` | List all containers with state, memory usage, CPU usage, and restart count |
 | `GET` | `/api/system` | Host memory stats (total, used, free, %) |
 | `GET` | `/oauth/start` | Initiates PKCE OAuth flow → redirects to account-manager |
 | `GET` | `/oauth/callback` | Handles auth code, sets `sm_token` + `sm_refresh` cookies |
@@ -142,12 +147,14 @@ All API routes require the `sm_token` httpOnly cookie (RS256 JWT issued by accou
     "state": "running",
     "status": "Up 3 hours",
     "memoryUsageBytes": 10485760,
-    "memoryLimitBytes": 33554432
+    "memoryLimitBytes": 33554432,
+    "cpuPercent": 15.5,
+    "restartCount": 2
   }
 ]
 ```
 
-`memoryUsageBytes` is RSS (usage minus page cache), matching what `docker stats` shows. It is `0` for non-running containers.
+`memoryUsageBytes` is RSS (usage minus page cache), matching what `docker stats` shows. `cpuPercent` uses the same delta calculation as `docker stats`. Both are `0` for non-running containers. `restartCount` is the lifetime restart count reported by the Docker daemon.
 
 ### GET /api/system
 
@@ -156,9 +163,16 @@ All API routes require the `sm_token` httpOnly cookie (RS256 JWT issued by accou
   "memTotalKB": 2048000,
   "memUsedKB": 1248000,
   "memFreeKB": 800000,
-  "memUsedPct": 60.9
+  "memUsedPct": 60.9,
+  "buffersKB": 50000,
+  "cachedKB": 400000,
+  "slabKB": 30000,
+  "swapTotalKB": 524288,
+  "swapUsedKB": 262144
 }
 ```
+
+`memFreeKB` is `MemAvailable` from `/proc/meminfo` (reclaimable free, not raw `MemFree`). `buffersKB`, `cachedKB`, and `slabKB` are the kernel buffer cache, page cache, and slab allocator respectively — together they account for the gap between raw app usage and total host consumption. `swapUsedKB` is `SwapTotal − SwapFree`; both swap fields are `0` when the host has no swap configured.
 
 ---
 
@@ -167,4 +181,3 @@ All API routes require the `sm_token` httpOnly cookie (RS256 JWT issued by accou
 Deployed via the infra repo's `deploy.sh`. See [homelab-infra/README.md](../homelab-infra/README.md) for the full deployment guide.
 
 The Go backend reads from `/var/run/docker.sock` (mounted read-only in docker-compose). The frontend is served by nginx as a static build output — it is not embedded in the Go binary.
-# service-manager
