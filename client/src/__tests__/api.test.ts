@@ -67,4 +67,15 @@ describe("api.logout", () => {
     await api.logout();
     expect(fetch).toHaveBeenCalledWith("/services/api/auth/logout", { method: "POST" });
   });
+
+  it("navigates to X-Logout-URL when the response carries one", async () => {
+    const logoutURL = "https://example.test/logged-out";
+    vi.mocked(fetch).mockResolvedValueOnce({
+      status: 204,
+      ok: true,
+      headers: new Headers({ "X-Logout-URL": logoutURL }),
+    } as Response);
+    await api.logout();
+    expect(location.href).toBe(logoutURL);
+  });
 });
