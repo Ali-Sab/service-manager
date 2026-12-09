@@ -63,7 +63,7 @@ describe("api.system", () => {
 
 describe("api.logout", () => {
   it("issues a POST to /services/api/auth/logout", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce({ status: 204, ok: true } as Response);
+    vi.mocked(fetch).mockResolvedValueOnce({ status: 204, ok: true, headers: new Headers() } as Response);
     await api.logout();
     expect(fetch).toHaveBeenCalledWith("/services/api/auth/logout", { method: "POST" });
   });
