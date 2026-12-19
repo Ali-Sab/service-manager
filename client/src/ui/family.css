@@ -1,0 +1,95 @@
+/* Service Manager family design system.
+   This file only remaps tokens. Component styles stay in app.css.
+   Attribute selectors, not :root, so preview cards can carry a theme too. */
+
+/* ---------- Theme surfaces ---------- */
+[data-theme="aurora"] {
+  --bg: #0a0e19;
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-2: rgba(255, 255, 255, 0.04);
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --text: #eef2fb;
+  --muted: #98a3b8;
+  --sub: #b3bdd0;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --danger: #fb7185;
+  --control-line: #5b6780; /* 3.1:1 against a dark aurora surface */
+  --radius: 18px;
+  /* Chart and meter colours, each at least 3:1 on the aurora surface
+     (#191c27: white 6% over --bg). Ratios measured against that surface. */
+  --chart-apps: #3b82f6;    /* 4.6:1 */
+  --chart-buffers: #8b5cf6; /* 4.0:1 */
+  --chart-cached: #06b6d4;  /* 7.0:1 */
+  --chart-slab: #f59e0b;    /* 7.9:1 */
+  --chart-free: #64748b;    /* 3.6:1 (lighter than the old #1e3a5f) */
+  --meter: #5b6780;        /* 3.0:1 */
+  --meter-warn: #fbbf24;    /* 10.2:1 */
+  --meter-danger: #fb7185;  /* 6.3:1 */
+  color-scheme: dark;
+}
+
+[data-theme="paper"] {
+  --bg: #f7f5f0;
+  --surface: #fffdf9;
+  --surface-2: #faf7f1;
+  --border: #e6decf;
+  --border-strong: #d3c8b6;
+  --text: #28241d;
+  --muted: #6e6658;
+  --sub: #5a5346;
+  --ok: #2f7d4f;
+  --warn: #92600a;
+  --danger: #b23b2e;
+  --control-line: #8f8573; /* 3.6:1 against the paper surface */
+  --radius: 15px;
+  /* Chart and meter colours on the paper surface (#fffdf9). Fills are at
+     least 3:1; the track is only the remainder, so it stays light. */
+  --chart-apps: #3b82f6;    /* 3.6:1 */
+  --chart-buffers: #8b5cf6; /* 4.2:1 */
+  --chart-cached: #0e7490;  /* 5.3:1 (darker than the old #06b6d4) */
+  --chart-slab: #b45309;    /* 4.9:1 (darker than the old #f59e0b) */
+  --chart-free: #1e3a5f;    /* 11.3:1 */
+  --meter: #d8cfbf;        /* 1.5:1 light remainder; the fill carries the information */
+  --meter-warn: #92600a;    /* 5.3:1 (darker than the old #f59e0b) */
+  --meter-danger: #b23b2e;  /* 5.8:1 */
+  color-scheme: light;
+}
+
+/* ---------- Colour schemes ----------
+   --accent drives fills and dots; --accent-text is accent as small text. */
+[data-theme="aurora"][data-scheme="nebula"] { --accent: #8b5cf6; --accent-2: #22d3ee; --on-accent: #12091f; }
+[data-theme="aurora"][data-scheme="ember"] { --accent: #ff8a5c; --accent-2: #ffd166; --on-accent: #2b0a11; }
+[data-theme="aurora"][data-scheme="tide"] { --accent: #2dd4bf; --accent-2: #60a5fa; --on-accent: #04231f; }
+[data-theme="aurora"][data-scheme="flora"] { --accent: #a3e635; --accent-2: #34d399; --on-accent: #172609; }
+[data-theme="aurora"][data-scheme="dusk"] { --accent: #e879f9; --accent-2: #818cf8; --on-accent: #2a0a2e; }
+[data-theme="aurora"][data-scheme="ice"] { --accent: #7dd3fc; --accent-2: #a5b4fc; --on-accent: #081a24; }
+
+[data-theme="paper"][data-scheme="violet"] { --accent: #6b5bd6; --accent-2: #8f82ea; --on-accent: #fff; }
+[data-theme="paper"][data-scheme="terracotta"] { --accent: #b4532a; --accent-2: #d0784f; --on-accent: #fff; }
+[data-theme="paper"][data-scheme="forest"] {
+  --accent: #a8e6b3; --accent-2: #d9f7dd; --on-accent: #0b2415;
+  /* Radiant green with a whiter sheet than the other Paper schemes. */
+  --bg: #f5faf5; --surface: #ffffff; --surface-2: #f1f8f2;
+  --border: #dcebdd; --border-strong: #c2dcc4; --muted: #5f7162;
+  /* The radiant accent is a fill colour; this darker green keeps text readable. */
+  --accent-text: #2f6d4f;
+}
+[data-theme="paper"][data-scheme="harbor"] { --accent: #33557f; --accent-2: #5a7fa8; --on-accent: #fff; }
+[data-theme="paper"][data-scheme="plum"] { --accent: #7d4a6b; --accent-2: #a06e8f; --on-accent: #fff; }
+[data-theme="paper"][data-scheme="ochre"] { --accent: #8a5c0e; --accent-2: #a87624; --on-accent: #fff; }
+
+[data-theme] {
+  --accent-text: var(--accent);
+}
+
+/* ---------- Page glow ----------
+   Only the background image changes; html/body colour stays var(--bg). */
+html[data-theme="aurora"] body {
+  background:
+    radial-gradient(90% 70% at 8% -12%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%),
+    radial-gradient(80% 60% at 102% 4%, color-mix(in srgb, var(--accent-2) 22%, transparent), transparent 58%),
+    radial-gradient(70% 60% at 50% 112%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 62%),
+    var(--bg);
+}

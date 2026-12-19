@@ -26,22 +26,22 @@ describe("SystemMemory", () => {
     expect(screen.getByText("50.0% used")).toBeInTheDocument();
   });
 
-  it("summary text is blue when usage is below 60%", () => {
+  it("summary text is normal when usage is below 60%", () => {
     render(<SystemMemory info={{ ...base, memUsedPct: 40 }} />);
     const span = screen.getByText("40.0% used");
-    expect(span.style.color).toBe("rgb(59, 130, 246)");
+    expect(span).toHaveClass("mem-used", "is-normal");
   });
 
-  it("summary text is amber when usage is between 60% and 80%", () => {
+  it("summary text is high when usage is between 60% and 80%", () => {
     render(<SystemMemory info={{ ...base, memUsedPct: 70 }} />);
     const span = screen.getByText("70.0% used");
-    expect(span.style.color).toBe("rgb(245, 158, 11)");
+    expect(span).toHaveClass("mem-used", "is-high");
   });
 
-  it("summary text is red when usage exceeds 80%", () => {
+  it("summary text is critical when usage exceeds 80%", () => {
     render(<SystemMemory info={{ ...base, memUsedPct: 85 }} />);
     const span = screen.getByText("85.0% used");
-    expect(span.style.color).toBe("rgb(220, 38, 38)");
+    expect(span).toHaveClass("mem-used", "is-critical");
   });
 
   it("percentage is clamped at 100% when usage exceeds 100%", () => {

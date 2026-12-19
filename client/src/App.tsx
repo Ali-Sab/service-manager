@@ -1,8 +1,9 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { api } from "./api";
 import { ContainerCard } from "./components/ContainerCard";
 import { SystemMemory } from "./components/SystemMemory";
 import { Tooltip } from "./components/Tooltip";
+import { FAMILY_THEMES, schemeTheme, lastSchemeFor, useTheme, type ThemeFamily } from "./themes";
 import type { ContainerInfo, SystemInfo } from "./types";
 
 type Status = "loading" | "ok" | "error";
@@ -38,7 +39,29 @@ export function App() {
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const [sortBy, setSortBy] = useState<SortBy>("name");
   const [stoppedOpen, setStoppedOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const { theme, setTheme } = useTheme();
   const refreshLabel = useRelativeTime(lastRefreshed);
+  const activeFamily = schemeTheme(theme);
+
+  useEffect(() => {
+    if (!themeOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setThemeOpen(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setThemeOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [themeOpen]);
 
   const refresh = useCallback(async () => {
     try {
@@ -65,34 +88,92 @@ export function App() {
   const stopped = containers.filter(c => c.state !== "running");
 
   return (
-    <div style={styles.root}>
-      <header style={styles.header}>
-        <div style={styles.headerLeft}>
-          <h1 style={styles.h1}>Service Manager</h1>
+    <div className="app">
+      <header className="app-header">
+        <div className="app-header-left">
+          <h1 className="app-title">Service Manager</h1>
           {refreshLabel && (
             <Tooltip text={lastRefreshed?.toLocaleString() ?? ""}>
-              <span style={styles.refreshLabel} data-testid="refresh-label">Updated {refreshLabel}</span>
+              <span className="app-updated" data-testid="refresh-label">Updated {refreshLabel}</span>
             </Tooltip>
           )}
         </div>
-        <div style={styles.headerRight}>
-          <a href="/accounts/" style={styles.accountLink}>My Account</a>
-          <button style={styles.logoutBtn} onClick={handleLogout}>Log out</button>
+        <div className="app-header-right">
+          <div className="theme-picker" ref={pickerRef}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              aria-expanded={themeOpen}
+              aria-controls="theme-panel"
+              onClick={() => setThemeOpen(o => !o)}
+            >
+              Theme
+            </button>
+            {themeOpen && (
+              <div className="theme-panel" id="theme-panel" aria-label="Theme">
+                <div className="theme-gallery">
+                  {(Object.keys(FAMILY_THEMES) as ThemeFamily[]).map((family) => {
+                    const active = activeFamily === family;
+                    const preview = active ? theme : lastSchemeFor(family, theme);
+                    const previewScheme = preview.slice(family.length + 1);
+                    return (
+                      <button
+                        key={family}
+                        type="button"
+                        className={`theme-card${active ? " active" : ""}`}
+                        aria-pressed={active}
+                        onClick={() => setTheme(preview)}
+                      >
+                        <span className="theme-card-preview" data-theme={family} data-scheme={previewScheme} aria-hidden="true">
+                          <span className="tp-bar tp-title" />
+                          <span className="tp-row"><i /><i /><i /></span>
+                          <span className="tp-bar tp-btn" />
+                        </span>
+                        <span className="theme-card-label">{FAMILY_THEMES[family].label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="scheme-gallery">
+                  {Object.entries(FAMILY_THEMES[activeFamily].schemes).map(([scheme, { label }]) => {
+                    const id = `${activeFamily}-${scheme}`;
+                    const active = theme === id;
+                    return (
+                      <button
+                        key={scheme}
+                        type="button"
+                        className={`scheme-swatch${active ? " active" : ""}`}
+                        aria-pressed={active}
+                        onClick={() => setTheme(id)}
+                      >
+                        <span className="swatch-dots" data-theme={activeFamily} data-scheme={scheme} aria-hidden="true">
+                          <i /><i /><i /><i />
+                        </span>
+                        <span className="scheme-swatch-name">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+          <a href="/accounts/" className="btn">My Account</a>
+          <button className="btn" onClick={handleLogout}>Log out</button>
         </div>
       </header>
 
-      {status === "loading" && <p style={styles.msg}>Loading…</p>}
-      {status === "error"   && <p style={styles.err}>{error}</p>}
+      {status === "loading" && <p className="msg">Loading…</p>}
+      {status === "error"   && <p className="err">{error}</p>}
 
       {status === "ok" && (
-        <main style={styles.main}>
+        <main className="main">
           {system && <SystemMemory info={system} />}
 
           <section>
-            <div style={styles.sectionHeader}>
-              <h2 style={styles.h2}>Running ({running.length})</h2>
+            <div className="section-header">
+              <h2 className="section-title">Running ({running.length})</h2>
               <select
-                style={styles.sortSelect}
+                className="sort-select"
                 value={sortBy}
                 onChange={e => setSortBy(e.target.value as SortBy)}
                 aria-label="Sort containers by"
@@ -102,19 +183,23 @@ export function App() {
                 <option value="memory">Sort: Memory</option>
               </select>
             </div>
-            <div style={styles.grid}>
-              {running.map(c => <ContainerCard key={c.id} container={c} />)}
-            </div>
+            {running.length > 0 ? (
+              <div className="grid">
+                {running.map(c => <ContainerCard key={c.id} container={c} />)}
+              </div>
+            ) : (
+              <p className="empty">No running containers.</p>
+            )}
           </section>
 
           {stopped.length > 0 && (
             <section>
-              <button style={styles.stoppedToggle} onClick={() => setStoppedOpen(o => !o)}>
-                <span>{stoppedOpen ? "▾" : "▸"}</span>
-                <h2 style={{ ...styles.h2, margin: 0 }}>Stopped ({stopped.length})</h2>
+              <button className="stopped-toggle" onClick={() => setStoppedOpen(o => !o)}>
+                <span aria-hidden="true">{stoppedOpen ? "▾" : "▸"}</span>
+                <h2 className="section-title">Stopped ({stopped.length})</h2>
               </button>
               {stoppedOpen && (
-                <div style={{ ...styles.grid, opacity: 0.6 }}>
+                <div className="grid grid-stopped">
                   {stopped.map(c => <ContainerCard key={c.id} container={c} />)}
                 </div>
               )}
@@ -125,22 +210,3 @@ export function App() {
     </div>
   );
 }
-
-const styles: Record<string, React.CSSProperties> = {
-  root:          { minHeight: "100vh", display: "flex", flexDirection: "column" },
-  header:        { padding: "16px 24px", borderBottom: "1px solid #1e293b", display: "flex", justifyContent: "space-between", alignItems: "center" },
-  headerLeft:    { display: "flex", alignItems: "baseline", gap: 12 },
-  h1:            { fontSize: "1.25rem", fontWeight: 700 },
-  refreshLabel:  { fontSize: "0.75rem", color: "#475569" },
-  headerRight:   { display: "flex", alignItems: "center", gap: 8 },
-  accountLink:   { background: "transparent", border: "1px solid #334155", color: "#94a3b8", borderRadius: 6, padding: "6px 14px", fontSize: "0.85rem", textDecoration: "none" },
-  logoutBtn:     { background: "transparent", border: "1px solid #334155", color: "#94a3b8", borderRadius: 6, padding: "6px 14px", cursor: "pointer", fontSize: "0.85rem" },
-  main:          { padding: "24px", display: "flex", flexDirection: "column", gap: 24 },
-  sectionHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
-  h2:            { fontSize: "0.9rem", fontWeight: 600, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "0.05em" },
-  sortSelect:    { background: "#1e293b", border: "1px solid #334155", color: "#94a3b8", borderRadius: 6, padding: "4px 8px", fontSize: "0.8rem", cursor: "pointer" },
-  stoppedToggle: { display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", color: "#94a3b8", cursor: "pointer", padding: 0, marginBottom: 12 },
-  grid:          { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 12 },
-  msg:           { padding: "40px 24px", color: "#64748b" },
-  err:           { padding: "40px 24px", color: "#dc2626" },
-};

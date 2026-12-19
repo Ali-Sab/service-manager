@@ -6,8 +6,31 @@
     <title>Service Manager</title>
     <style>
       *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-      body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+      body { font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; }
     </style>
+    <script>
+      // Pre-paint theme: set the attributes before the stylesheet loads, so the
+      // first paint is not the default. themes.ts takes over when the module runs.
+      (function () {
+        try {
+          var stored = localStorage.getItem("theme");
+          var known = {
+            aurora: ["nebula", "ember", "tide", "flora", "dusk", "ice"],
+            paper: ["violet", "terracotta", "forest", "harbor", "plum", "ochre"]
+          };
+          var family = stored ? stored.split("-")[0] : "";
+          var scheme = family && stored ? stored.slice(family.length + 1) : "";
+          var schemes = Object.prototype.hasOwnProperty.call(known, family) ? known[family] : null;
+          if (!schemes || schemes.indexOf(scheme) === -1) {
+            var light = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+            family = light ? "paper" : "aurora";
+            scheme = light ? "violet" : "nebula";
+          }
+          document.documentElement.dataset.theme = family;
+          document.documentElement.dataset.scheme = scheme;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

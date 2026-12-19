@@ -57,7 +57,7 @@ describe("ContainerCard", () => {
     };
     const { container } = render(<ContainerCard container={highMem} />);
     const bars = container.querySelectorAll<HTMLElement>('[style*="width"]');
-    expect(bars[0]?.style.background).toBe("rgb(220, 38, 38)");
+    expect(bars[0]?.style.background).toBe("var(--meter-danger)");
   });
 
   it("shows cpu bar for running container", () => {
@@ -71,14 +71,14 @@ describe("ContainerCard", () => {
     const { container } = render(<ContainerCard container={{ ...base, cpuPercent: 60 }} />);
     const bars = container.querySelectorAll<HTMLElement>('[style*="width"]');
     const cpuBar = bars[1];
-    expect(cpuBar?.style.background).toBe("rgb(245, 158, 11)");
+    expect(cpuBar?.style.background).toBe("var(--meter-warn)");
   });
 
   it("shows cpu bar in red when cpu is above 80%", () => {
     const { container } = render(<ContainerCard container={{ ...base, cpuPercent: 90 }} />);
     const bars = container.querySelectorAll<HTMLElement>('[style*="width"]');
     const cpuBar = bars[1];
-    expect(cpuBar?.style.background).toBe("rgb(220, 38, 38)");
+    expect(cpuBar?.style.background).toBe("var(--meter-danger)");
   });
 
   it("does not show restart badge when restartCount is 0", () => {
@@ -90,13 +90,13 @@ describe("ContainerCard", () => {
     render(<ContainerCard container={{ ...base, restartCount: 3 }} />);
     const badge = screen.getByText("↺ 3");
     expect(badge).toBeInTheDocument();
-    expect(badge.style.color).toBe("rgb(245, 158, 11)");
+    expect(badge).toHaveClass("badge", "badge-warn");
   });
 
   it("shows red restart badge when restartCount is 5 or more", () => {
     render(<ContainerCard container={{ ...base, restartCount: 5 }} />);
     const badge = screen.getByText("↺ 5");
     expect(badge).toBeInTheDocument();
-    expect(badge.style.color).toBe("rgb(220, 38, 38)");
+    expect(badge).toHaveClass("badge", "badge-danger");
   });
 });
