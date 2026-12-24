@@ -8,7 +8,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,6 +23,8 @@ import (
 	"service-manager/internal/docker"
 	"service-manager/internal/system"
 )
+
+const testIssuer = "https://auth.example.com"
 
 // stubDocker and stubMetrics satisfy the interfaces with zero-value responses.
 type stubDocker struct{}
@@ -48,15 +52,28 @@ func buildTestMux(t *testing.T) (http.Handler, *rsa.PrivateKey) {
 		RedirectURI:  "http://localhost/oauth/callback",
 		SessionStore: store,
 	}
-	return newMux(auth.NewStaticKeyProvider(&priv.PublicKey), cfg, "https://auth.example.com/logout", stubDocker{}, stubMetrics{}, ""), priv
+	return newMux(auth.NewStaticKeyProvider(&priv.PublicKey), testIssuer, cfg, "https://auth.example.com/logout", stubDocker{}, stubMetrics{}, ""), priv
 }
 
 func signToken(t *testing.T, priv *rsa.PrivateKey) string {
 	t.Helper()
-	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
-		"sub": "user",
-		"exp": time.Now().Add(time.Hour).Unix(),
-	})
+	return signMuxClaims(t, priv, adminClaims())
+}
+
+func adminClaims() jwt.MapClaims {
+	return jwt.MapClaims{
+		"iss":   testIssuer,
+		"aud":   "service-manager",
+		"sub":   "user",
+		"iat":   time.Now().Add(-time.Minute).Unix(),
+		"exp":   time.Now().Add(time.Hour).Unix(),
+		"admin": true,
+	}
+}
+
+func signMuxClaims(t *testing.T, priv *rsa.PrivateKey, claims jwt.MapClaims) string {
+	t.Helper()
+	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 	s, err := tok.SignedString(priv)
 	if err != nil {
 		t.Fatalf("sign: %v", err)
@@ -212,7 +229,7 @@ func TestContainersIntegration(t *testing.T) {
 	}
 
 	dockerClient := docker.NewClient(sockPath)
-	mux := newMux(auth.NewStaticKeyProvider(&priv.PublicKey), cfg, "https://auth.example.com/logout", dockerClient, stubMetrics{}, "")
+	mux := newMux(auth.NewStaticKeyProvider(&priv.PublicKey), testIssuer, cfg, "https://auth.example.com/logout", dockerClient, stubMetrics{}, "")
 
 	req := httptest.NewRequest(http.MethodGet, "/api/containers", nil)
 	req.AddCookie(&http.Cookie{Name: "sm_token", Value: signToken(t, priv)})
@@ -261,5 +278,106 @@ func TestSystemIntegration(t *testing.T) {
 	}
 	if result.MemUsedPct == 0 {
 		t.Error("MemUsedPct should not be zero")
+	}
+}
+
+var protectedPaths = []string{"/api/system", "/api/containers", "/services/api/system", "/services/api/containers"}
+
+func getWithToken(mux http.Handler, path, token string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.AddCookie(&http.Cookie{Name: "sm_token", Value: token})
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	return w
+}
+
+func TestRouteProtectionNonAdmin(t *testing.T) {
+	mux, priv := buildTestMux(t)
+	claims := adminClaims()
+	delete(claims, "admin")
+	tok := signMuxClaims(t, priv, claims)
+
+	for _, path := range protectedPaths {
+		w := getWithToken(mux, path, tok)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("%s: got %d, want 403", path, w.Code)
+		}
+		var body map[string]string
+		if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
+			t.Errorf("%s: body is not valid JSON: %v", path, err)
+		} else if body["error"] != "forbidden" {
+			t.Errorf("%s: error field = %q, want forbidden", path, body["error"])
+		}
+	}
+}
+
+// newMux must hand its issuer to the middleware.
+func TestRouteProtectionWrongIssuer(t *testing.T) {
+	mux, priv := buildTestMux(t)
+	claims := adminClaims()
+	claims["iss"] = "https://evil.example.com"
+	tok := signMuxClaims(t, priv, claims)
+
+	for _, path := range protectedPaths {
+		if w := getWithToken(mux, path, tok); w.Code != http.StatusUnauthorized {
+			t.Errorf("%s: got %d, want 401", path, w.Code)
+		}
+	}
+}
+
+// Logout tokens have no aud and no admin, so the access-token rules must not
+// apply to the backchannel endpoint.
+func TestBackchannelLogoutAcceptsLogoutToken(t *testing.T) {
+	mux, priv := buildTestMux(t)
+	access := signToken(t, priv)
+	if w := getWithToken(mux, "/api/system", access); w.Code != http.StatusOK {
+		t.Fatalf("before logout: got %d, want 200", w.Code)
+	}
+
+	logout := signMuxClaims(t, priv, jwt.MapClaims{
+		"iss":    testIssuer,
+		"sub":    "user",
+		"iat":    time.Now().Unix(),
+		"exp":    time.Now().Add(5 * time.Minute).Unix(),
+		"events": map[string]any{"http://schemas.openid.net/event/backchannel-logout": map[string]any{}},
+	})
+	form := url.Values{"logout_token": {logout}}
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/backchannel-logout", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("backchannel logout: got %d, want 204", w.Code)
+	}
+
+	if w := getWithToken(mux, "/api/system", access); w.Code != http.StatusUnauthorized {
+		t.Errorf("after logout: got %d, want 401", w.Code)
+	}
+}
+
+// The process must refuse to start without JWT_ISSUER, before it asks
+// account-manager for keys. The test binary re-runs itself as the server.
+func TestMainRequiresJWTIssuer(t *testing.T) {
+	if os.Getenv("SM_RUN_MAIN") == "1" {
+		main()
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMainRequiresJWTIssuer$")
+	cmd.Env = []string{
+		"SM_RUN_MAIN=1",
+		"ACCOUNT_MANAGER_URL=http://127.0.0.1:1", // nothing listens here
+		"OAUTH_AUTHORIZE_URL=http://account-manager/authorize",
+		"OAUTH_REDIRECT_URI=http://localhost/oauth/callback",
+		"OAUTH_CLIENT_ID=svc",
+		"OAUTH_CLIENT_SECRET=unused",
+	}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("main exited cleanly, want a fatal error; output:\n%s", out)
+	}
+	if want := "required env var JWT_ISSUER is not set"; !strings.Contains(string(out), want) {
+		t.Errorf("output does not contain %q:\n%s", want, out)
 	}
 }

@@ -6,26 +6,32 @@ import (
 	"time"
 )
 
-// NewMiddleware returns an HTTP middleware that requires a valid RS256 JWT
-// in the sm_token cookie. Returns 401 JSON on failure so the SPA can handle
-// the redirect to /services/oauth/start.
-func NewMiddleware(keys KeyProvider, denylist *Denylist) func(http.Handler) http.Handler {
+// NewMiddleware returns an HTTP middleware that requires an admin access token
+// issued for service-manager in the sm_token cookie. It returns 401 JSON for a
+// missing or invalid token, so the SPA can redirect to /services/oauth/start,
+// and 403 JSON for a user who is not an admin.
+func NewMiddleware(keys KeyProvider, denylist *Denylist, issuer string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			cookie, err := r.Cookie("sm_token")
 			if err != nil {
-				writeUnauthorized(w)
+				writeJSONError(w, http.StatusUnauthorized, "unauthenticated")
 				return
 			}
-			claims, err := VerifyToken(cookie.Value, keys.PublicKey())
+			claims, err := VerifyAccessToken(cookie.Value, keys.PublicKey(), issuer)
 			if err != nil {
-				writeUnauthorized(w)
+				writeJSONError(w, http.StatusUnauthorized, "unauthenticated")
 				return
 			}
 			sub, _ := claims["sub"].(string)
 			iat, _ := claims["iat"].(float64)
 			if denylist.IsDenied(sub, time.Unix(int64(iat), 0)) {
-				writeUnauthorized(w)
+				writeJSONError(w, http.StatusUnauthorized, "unauthenticated")
+				return
+			}
+			if admin, _ := claims["admin"].(bool); !admin {
+				// Not 401: single sign-on returns the same user, so the page would loop.
+				writeJSONError(w, http.StatusForbidden, "forbidden")
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -33,8 +39,8 @@ func NewMiddleware(keys KeyProvider, denylist *Denylist) func(http.Handler) http
 	}
 }
 
-func writeUnauthorized(w http.ResponseWriter) {
+func writeJSONError(w http.ResponseWriter, status int, code string) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusUnauthorized)
-	json.NewEncoder(w).Encode(map[string]string{"error": "unauthenticated"}) //nolint:errcheck
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]string{"error": code}) //nolint:errcheck
 }

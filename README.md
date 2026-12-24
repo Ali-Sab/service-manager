@@ -18,7 +18,7 @@ service-manager/
       pkce.go                  — PKCE code_verifier and code_challenge generation
       jwt.go                   — RS256 JWT parsing and verification
       jwks.go                  — JWKSKeyProvider: fetches RSA public key at startup (with retry), refreshes hourly in background
-      middleware.go            — HTTP middleware: verifies sm_token cookie, returns 401 JSON
+      middleware.go            — HTTP middleware: verifies sm_token cookie, returns 401 or 403 JSON
     docker/
       types.go                 — Docker API response types (ContainerSummary, ContainerStats)
       client.go                — HTTP client over /var/run/docker.sock
@@ -50,6 +50,7 @@ service-manager/
 |---|---|---|
 | `PORT` | No | Listen port (default: `8082`) |
 | `ACCOUNT_MANAGER_URL` | Yes | Base URL of account-manager, e.g. `http://account-manager:3001`. The RSA public key is fetched automatically from `ACCOUNT_MANAGER_URL/.well-known/jwks.json` at startup — no key file needed. |
+| `JWT_ISSUER` | Yes | Must equal account-manager's `JWT_ISSUER`. Access tokens with another issuer are refused. |
 | `OAUTH_AUTHORIZE_URL` | Yes | Full authorize URL of account-manager, e.g. `http://account-manager:3001/authorize` |
 | `OAUTH_CLIENT_ID` | Yes | Client ID from `npm run setup` in account-manager |
 | `OAUTH_CLIENT_SECRET` | Yes | Client secret from `npm run setup` in account-manager |
@@ -71,6 +72,7 @@ The server starts on `:8082`. It fetches the RSA public key from account-manager
 
 ```bash
 export ACCOUNT_MANAGER_URL=http://localhost:3001
+export JWT_ISSUER=http://localhost:3001
 export OAUTH_CLIENT_ID=service-manager
 export OAUTH_CLIENT_SECRET=<from-setup-output>
 export OAUTH_REDIRECT_URI=http://localhost:5175/oauth/callback
@@ -125,7 +127,7 @@ The authenticated tests in `dashboard.spec.ts` are automatically skipped when `S
 
 ## API
 
-All API routes require the `sm_token` httpOnly cookie (RS256 JWT issued by account-manager). A missing or invalid token returns `401 {"error":"unauthenticated"}`.
+All API routes require the `sm_token` httpOnly cookie: an RS256 access token that account-manager issued for service-manager to an admin. A missing or invalid token returns `401 {"error":"unauthenticated"}`. A valid token of a non-admin returns `403 {"error":"forbidden"}`.
 
 | Method | Path | Description |
 |---|---|---|

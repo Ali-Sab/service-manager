@@ -101,3 +101,44 @@ func TestVerifyToken(t *testing.T) {
 		})
 	}
 }
+
+func TestVerifyAccessToken(t *testing.T) {
+	priv, pub := generateTestKeypair(t)
+
+	cases := []struct {
+		name    string
+		mutate  func(jwt.MapClaims)
+		issuer  string
+		wantErr bool
+	}{
+		{name: "valid claims", issuer: testIssuer},
+		// The admin check belongs to the middleware.
+		{name: "non-admin is not an error", mutate: dropClaim("admin"), issuer: testIssuer},
+		// jwt.WithIssuer("") skips the check, so an empty issuer must fail closed.
+		{name: "empty issuer", issuer: "", wantErr: true},
+		{name: "empty issuer and no iss", mutate: dropClaim("iss"), issuer: "", wantErr: true},
+		{name: "expired", mutate: setClaim("exp", time.Now().Add(-time.Minute).Unix()), issuer: testIssuer, wantErr: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := validAccessClaims()
+			if tc.mutate != nil {
+				tc.mutate(in)
+			}
+			claims, err := auth.VerifyAccessToken(signClaims(t, priv, jwt.SigningMethodRS256, in), pub, tc.issuer)
+			if tc.wantErr {
+				if err == nil {
+					t.Error("expected error, got nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if sub, _ := claims["sub"].(string); sub != "user" {
+				t.Errorf("sub claim = %q, want user", sub)
+			}
+		})
+	}
+}

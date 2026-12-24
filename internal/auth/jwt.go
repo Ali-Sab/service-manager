@@ -24,3 +24,33 @@ func VerifyToken(tokenStr string, pub *rsa.PublicKey) (jwt.MapClaims, error) {
 	}
 	return claims, nil
 }
+
+// accessAudience is the aud account-manager puts in this app's access tokens.
+const accessAudience = "service-manager"
+
+// VerifyAccessToken validates the access token of a signed-in request.
+// VerifyToken is looser because backchannel logout tokens use it.
+// It does not check admin; the middleware does.
+func VerifyAccessToken(tokenStr string, pub *rsa.PublicKey, issuer string) (jwt.MapClaims, error) {
+	// WithIssuer("") would skip the check.
+	if issuer == "" {
+		return nil, fmt.Errorf("issuer is not configured")
+	}
+	claims := jwt.MapClaims{}
+	if _, err := jwt.ParseWithClaims(tokenStr, claims,
+		func(*jwt.Token) (any, error) { return pub, nil },
+		jwt.WithValidMethods([]string{"RS256"}),
+		jwt.WithIssuer(issuer),
+		jwt.WithAudience(accessAudience),
+		jwt.WithExpirationRequired(),
+	); err != nil {
+		return nil, err
+	}
+	if sub, _ := claims["sub"].(string); sub == "" {
+		return nil, fmt.Errorf("missing sub")
+	}
+	if v, ok := claims["mfaPending"]; ok && v != false {
+		return nil, fmt.Errorf("MFA is not complete")
+	}
+	return claims, nil
+}

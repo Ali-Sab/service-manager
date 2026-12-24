@@ -22,6 +22,8 @@ func main() {
 
 	accountManagerURL := mustEnv("ACCOUNT_MANAGER_URL")
 	jwksURL := accountManagerURL + "/.well-known/jwks.json"
+	// The public issuer, not the internal ACCOUNT_MANAGER_URL.
+	issuer := mustEnv("JWT_ISSUER")
 
 	keys, err := auth.NewJWKSKeyProvider(jwksURL)
 	if err != nil {
@@ -59,15 +61,15 @@ func main() {
 		distDir = "/dist"
 	}
 
-	mux := newMux(keys, oauthCfg, amLogoutURL, dockerClient, metricsReader, distDir)
+	mux := newMux(keys, issuer, oauthCfg, amLogoutURL, dockerClient, metricsReader, distDir)
 
 	log.Printf("service-manager listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
 }
 
-func newMux(keys auth.KeyProvider, oauthCfg api.OAuthConfig, amLogoutURL string, dockerClient docker.DockerClient, metricsReader system.MetricsReader, distDir string) http.Handler {
+func newMux(keys auth.KeyProvider, issuer string, oauthCfg api.OAuthConfig, amLogoutURL string, dockerClient docker.DockerClient, metricsReader system.MetricsReader, distDir string) http.Handler {
 	denylist := auth.NewDenylist()
-	authMiddleware := auth.NewMiddleware(keys, denylist)
+	authMiddleware := auth.NewMiddleware(keys, denylist, issuer)
 	mux := http.NewServeMux()
 
 	// Create handlers once, registered under both bare paths (nginx strips /services/)
