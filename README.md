@@ -174,7 +174,7 @@ All API routes require the `sm_token` httpOnly cookie: an RS256 access token tha
 }
 ```
 
-`memFreeKB` is `MemAvailable` from `/proc/meminfo` (reclaimable free, not raw `MemFree`). `buffersKB`, `cachedKB`, and `slabKB` are the kernel buffer cache, page cache, and slab allocator respectively — together they account for the gap between raw app usage and total host consumption. `swapUsedKB` is `SwapTotal − SwapFree`; both swap fields are `0` when the host has no swap configured.
+`memUsedKB` is `MemTotal − MemAvailable`, and `memFreeKB` is `MemAvailable` from `/proc/meminfo` (reclaimable free, not raw `MemFree`); the two sum to `memTotalKB`. `buffersKB`, `cachedKB`, and `slabKB` are the kernel buffer cache, page cache, and slab allocator respectively. They are shown as reclaimable-cache details, not subtracted from `memUsedKB`: `MemAvailable` already counts the reclaimable part, so subtracting them would double-count it. `swapUsedKB` is `SwapTotal − SwapFree`; both swap fields are `0` when the host has no swap configured.
 
 ---
 

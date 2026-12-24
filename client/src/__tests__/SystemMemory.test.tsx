@@ -58,6 +58,26 @@ describe("SystemMemory", () => {
     expect(screen.getByText("Free")).toBeInTheDocument();
   });
 
+  it("shows Apps as memUsedKB, not zero when caches exceed it", () => {
+    const mb = 1024;
+    const info: SystemInfo = {
+      ...base,
+      memTotalKB: 8192 * mb,
+      memUsedKB: 3072 * mb,
+      memFreeKB: 5120 * mb,
+      memUsedPct: 37.5,
+      buffersKB: 1024 * mb,
+      cachedKB: 2560 * mb,
+      slabKB: 512 * mb,
+    };
+    render(<SystemMemory info={info} />);
+    expect(screen.getByTestId("segment-apps")).toHaveTextContent("3072 MB");
+    expect(screen.getByTestId("segment-free")).toHaveTextContent("5120 MB");
+    expect(screen.getByTestId("segment-buffers")).toHaveTextContent("1024 MB");
+    expect(screen.getByTestId("segment-cached")).toHaveTextContent("2560 MB");
+    expect(screen.getByTestId("segment-slab")).toHaveTextContent("512 MB");
+  });
+
   it("does not show swap section when swapTotalKB is 0", () => {
     render(<SystemMemory info={base} />);
     expect(screen.queryByText(/swap/i)).not.toBeInTheDocument();
