@@ -49,6 +49,9 @@ func VerifyAccessToken(tokenStr string, pub *rsa.PublicKey, issuer string) (jwt.
 	if sub, _ := claims["sub"].(string); sub == "" {
 		return nil, fmt.Errorf("missing sub")
 	}
+	// account-manager adds mfaPending only to the password-only step token.
+	// Any value except the boolean false, including the string "false", means
+	// MFA is not complete.
 	if v, ok := claims["mfaPending"]; ok && v != false {
 		return nil, fmt.Errorf("MFA is not complete")
 	}

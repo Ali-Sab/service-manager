@@ -22,15 +22,18 @@ import (
 	"service-manager/internal/auth"
 	"service-manager/internal/docker"
 	"service-manager/internal/system"
+	"service-manager/internal/testutil"
 )
 
-const testIssuer = "https://auth.example.com"
+const testIssuer = testutil.Issuer
 
 // stubDocker and stubMetrics satisfy the interfaces with zero-value responses.
 type stubDocker struct{}
 
-func (stubDocker) ListContainers() ([]docker.ContainerSummary, error)          { return nil, nil }
-func (stubDocker) GetContainerStats(string) (*docker.ContainerStats, error)    { return &docker.ContainerStats{}, nil }
+func (stubDocker) ListContainers() ([]docker.ContainerSummary, error) { return nil, nil }
+func (stubDocker) GetContainerStats(string) (*docker.ContainerStats, error) {
+	return &docker.ContainerStats{}, nil
+}
 
 type stubMetrics struct{}
 
@@ -61,14 +64,7 @@ func signToken(t *testing.T, priv *rsa.PrivateKey) string {
 }
 
 func adminClaims() jwt.MapClaims {
-	return jwt.MapClaims{
-		"iss":   testIssuer,
-		"aud":   "service-manager",
-		"sub":   "user",
-		"iat":   time.Now().Add(-time.Minute).Unix(),
-		"exp":   time.Now().Add(time.Hour).Unix(),
-		"admin": true,
-	}
+	return testutil.AdminClaims()
 }
 
 func signMuxClaims(t *testing.T, priv *rsa.PrivateKey, claims jwt.MapClaims) string {
@@ -212,7 +208,7 @@ func TestContainersIntegration(t *testing.T) {
 	})
 
 	dockerSrv := &http.Server{Handler: fakeMux}
-	go dockerSrv.Serve(ln) //nolint:errcheck
+	go dockerSrv.Serve(ln)                                         //nolint:errcheck
 	t.Cleanup(func() { dockerSrv.Shutdown(context.Background()) }) //nolint:errcheck
 
 	priv, err := rsa.GenerateKey(rand.Reader, 2048)

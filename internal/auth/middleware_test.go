@@ -14,9 +14,10 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"service-manager/internal/auth"
+	"service-manager/internal/testutil"
 )
 
-const testIssuer = "https://auth.example.com"
+const testIssuer = testutil.Issuer
 
 func generateTestKeypair(t *testing.T) (*rsa.PrivateKey, *rsa.PublicKey) {
 	t.Helper()
@@ -161,18 +162,9 @@ func TestMiddleware(t *testing.T) {
 	}
 }
 
-// validAccessClaims is what account-manager puts in an admin's access token
-// for this app. Each case changes one thing from here.
+// Each case changes one thing from the shared valid admin access token.
 func validAccessClaims() jwt.MapClaims {
-	now := time.Now()
-	return jwt.MapClaims{
-		"iss":   testIssuer,
-		"aud":   "service-manager",
-		"sub":   "user",
-		"iat":   now.Add(-time.Minute).Unix(),
-		"exp":   now.Add(time.Hour).Unix(),
-		"admin": true,
-	}
+	return testutil.AdminClaims()
 }
 
 func signClaims(t *testing.T, priv *rsa.PrivateKey, method jwt.SigningMethod, claims jwt.MapClaims) string {
